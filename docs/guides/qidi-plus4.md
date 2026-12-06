@@ -135,8 +135,10 @@ Use a build containing that commit or a later revision; an older binary's
 
 **For QIDI Box users:** the timing guard normally blocks automatic RFID-triggered
 filament insertion. Manual loading still works. See the
-[fix details](../reference/stock-fixes.md#stock-qidi-fixes) if you have explicitly enabled
-automatic insertion or want the optional Box sensor polling mitigation.
+[Box output-clock guard](../reference/stock-fixes.md#box-output-clock-guard-and-rfid-insertion)
+for the automatic insertion setting, or the
+[firmware support table](../reference/stock-fixes.md#firmware-support) for every
+fix, its options and the files it changes.
 
 Check what would change:
 
