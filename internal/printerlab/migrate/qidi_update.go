@@ -17,30 +17,34 @@ import (
 const QIDIUpdateAction = "UPDATE-QIDI-FIRMWARE"
 
 type QIDIArtifact struct {
-	URL    string `json:"url" yaml:"url"`
-	SHA256 string `json:"sha256" yaml:"sha256"`
-	Bytes  int64  `json:"bytes" yaml:"bytes"`
+	URL      string `json:"url,omitempty" yaml:"url,omitempty"`
+	Filename string `json:"filename,omitempty" yaml:"filename,omitempty"`
+	SHA256   string `json:"sha256" yaml:"sha256"`
+	Bytes    int64  `json:"bytes" yaml:"bytes"`
 }
 
 // QIDIRelease is a reviewed installation profile, not a general-purpose package URL.
 // Add models/releases only after inspecting their installer and hardware layout.
 type QIDIRelease struct {
-	Model          string       `json:"model" yaml:"model"`
-	Version        string       `json:"version" yaml:"version"`
-	DeviceMarker   string       `json:"device_marker" yaml:"device_marker"`
-	Account        string       `json:"account" yaml:"account"`
-	Architecture   string       `json:"architecture" yaml:"architecture"`
-	PackageName    string       `json:"package_name" yaml:"package_name"`
-	PackageArch    string       `json:"package_arch" yaml:"package_arch"`
-	VersionFile    string       `json:"version_file" yaml:"version_file"`
-	ScreenDevice   string       `json:"screen_device" yaml:"screen_device"`
-	ScreenVersion  string       `json:"screen_version" yaml:"screen_version"`
-	MinimumVersion string       `json:"minimum_version" yaml:"minimum_version"`
-	Source         string       `json:"source" yaml:"source"`
-	Host           QIDIArtifact `json:"host" yaml:"host"`
-	Screen         QIDIArtifact `json:"screen" yaml:"screen"`
-	PreservePaths  []string     `json:"preserve_paths" yaml:"preserve_paths"`
-	RemovedGlobs   []string     `json:"removed_globs" yaml:"removed_globs"`
+	Model          string        `json:"model" yaml:"model"`
+	Version        string        `json:"version" yaml:"version"`
+	DeviceMarker   string        `json:"device_marker" yaml:"device_marker"`
+	Account        string        `json:"account" yaml:"account"`
+	Architecture   string        `json:"architecture" yaml:"architecture"`
+	PackageName    string        `json:"package_name" yaml:"package_name"`
+	PackageArch    string        `json:"package_arch" yaml:"package_arch"`
+	VersionFile    string        `json:"version_file" yaml:"version_file"`
+	ScreenDevice   string        `json:"screen_device" yaml:"screen_device"`
+	ScreenVersion  string        `json:"screen_version" yaml:"screen_version"`
+	MinimumVersion string        `json:"minimum_version" yaml:"minimum_version"`
+	Source         string        `json:"source" yaml:"source"`
+	Archive        *QIDIArtifact `json:"archive,omitempty" yaml:"archive,omitempty"`
+	Host           QIDIArtifact  `json:"host" yaml:"host"`
+	Screen         QIDIArtifact  `json:"screen" yaml:"screen"`
+	PreservePaths  []string      `json:"preserve_paths" yaml:"preserve_paths"`
+	RemovedGlobs   []string      `json:"removed_globs" yaml:"removed_globs"`
+	BackupPaths    []string      `json:"backup_paths,omitempty" yaml:"backup_paths,omitempty"`
+	InstallNotice  string        `json:"install_notice,omitempty" yaml:"install_notice,omitempty"`
 }
 
 func QIDIReleases() ([]QIDIRelease, error) {
@@ -56,8 +60,17 @@ func QIDIReleases() ([]QIDIRelease, error) {
 	}
 	for _, release := range releases {
 		for _, artifact := range []QIDIArtifact{release.Host, release.Screen} {
-			if !digestPattern.MatchString(artifact.SHA256) || artifact.Bytes <= 0 || !strings.HasPrefix(artifact.URL, "https://") {
+			if !digestPattern.MatchString(artifact.SHA256) || artifact.Bytes <= 0 {
 				return nil, fmt.Errorf("invalid QIDI release artifact")
+			}
+			if release.Archive == nil && !strings.HasPrefix(artifact.URL, "https://") {
+				return nil, fmt.Errorf("invalid QIDI release artifact URL")
+			}
+		}
+		if archive := release.Archive; archive != nil {
+			if !digestPattern.MatchString(archive.SHA256) || archive.Bytes <= 0 || !strings.HasPrefix(archive.URL, "https://") ||
+				release.Host.Filename == "" || release.Screen.Filename == "" || release.Host.Filename == release.Screen.Filename {
+				return nil, fmt.Errorf("invalid QIDI release archive")
 			}
 		}
 	}
@@ -228,19 +241,28 @@ func (b *nativeBackend) updateQIDI() error {
 		return err
 	}
 	options := map[string]any{"release": release, "config_policy": policy, "host_only": b.switches["host-only"], "check_only": b.switches["check"], "moonraker_port": port, "wait_seconds": wait, "api_key": key, "phase": "prepare", "backup": "", "backup_sha256": "", "local_backup": ""}
+	var files map[string][]byte
 	if directory := b.value("firmware-dir"); directory != "" {
-		files, err := verifiedQIDIFiles(directory, release, b.switches["host-only"])
+		files, err = verifiedQIDIFiles(directory, release, b.switches["host-only"])
 		if err != nil {
 			return err
 		}
-		if !b.switches["check"] {
-			staging, cleanup, err := b.stageQIDIFiles(files, release)
-			if err != nil {
-				return err
-			}
-			defer cleanup()
-			options["firmware_staging"] = staging
+	} else if release.Archive != nil && !b.switches["check"] {
+		files, err = b.downloadQIDIArchive(release)
+		if err != nil {
+			return err
 		}
+		if b.switches["host-only"] {
+			delete(files, "screen.tft")
+		}
+	}
+	if files != nil && !b.switches["check"] {
+		staging, cleanup, err := b.stageQIDIFiles(files, release)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+		options["firmware_staging"] = staging
 	}
 	if b.switches["check"] {
 		options["phase"] = "check"

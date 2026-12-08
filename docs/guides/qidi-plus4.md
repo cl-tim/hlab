@@ -5,8 +5,8 @@ need to enroll the printer, create a configuration file, or use Klippee.**
 
 This guide is for a **QIDI Plus4 running stock QIDI firmware**:
 
-- **On 1.8.2:** you can update to 2.1.1, then apply the fixes.
-- **Already on 2.1.1:** skip the firmware update and apply the fixes.
+- **On 1.8.2 or 2.1.1:** you can update to 2.1.3 or apply the fixes to your existing firmware.
+- **Already on 2.1.3:** skip the firmware update and apply the fixes.
 - For another model or firmware version, check the
   [support details](../reference/stock-updates.md#updating-stock-qidi-firmware) before continuing.
 
@@ -89,7 +89,7 @@ login, an SSH key, or a different port. Enrollment is not required to resolve th
 
 ## 4. Updating stock QIDI firmware
 
-**Skip this step if the printer already has 2.1.1.** hlab refuses to reinstall
+**Skip this step if the printer already has 2.1.3.** hlab refuses to reinstall
 the same firmware or downgrade it.
 
 First check that the printer is ready for the update:
@@ -112,18 +112,21 @@ and keeps your existing printer settings. It prints `updated` after startup
 checks pass. Check that the screen returns to its normal home page and shows
 temperatures. Keep the backup paths printed by the command.
 
+The 2.1.3 installer changes how the printer gets DNS and can restart DHCP.
+See [DNS changes in 2.1.3](../reference/stock-updates.md#dns-changes-in-213).
+
 The firmware update does not apply hlab's fixes. Continue below if you want them.
 
 <a id="stock-qidi-fixes"></a>
 
 ## 5. Stock QIDI fixes
 
-You can apply these on either 1.8.2 or 2.1.1, including after an update done
+You can apply these on 1.8.2, 2.1.1 or 2.1.3, including after an update done
 with QIDI's own updater.
 
 The fixes address Box output timing, harden power-loss recovery and limit
 system-log space on the supported stock layout. The older Box status fix is
-added on 1.8.2 only; an existing copy is kept on 2.1.1.
+added on 1.8.2 only. An existing copy is kept on 2.1.1 and 2.1.3.
 
 They also defer recovery checkpoints during cold startup, bound plain-text
 system logs and restart an already-active screen client if its recovery-page

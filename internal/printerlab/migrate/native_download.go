@@ -65,19 +65,7 @@ func qualifiedArmbianName(address, minimum string) (string, string, error) {
 	}
 	return name, match[1], nil
 }
-func (b *nativeBackend) armbianImage() error {
-	fmt.Fprintln(b.out, "Official Armbian Qidi X-6 / Plus4 minimal image\nhttps://www.armbian.com/boards/qidi-x6\nBuild: ./compile.sh BOARD=qidi-x6 RELEASE=trixie BUILD_DESKTOP=no BUILD_MINIMAL=yes KERNEL_CONFIGURE=no")
-	if b.switches["list-only"] {
-		return nil
-	}
-	base := b.value("url")
-	if base == "" {
-		base = "https://dl.armbian.com/qidi-x6/Trixie_current_minimal"
-	}
-	parsed, err := url.Parse(base)
-	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-		return fmt.Errorf("Armbian image URL must use HTTPS")
-	}
+func (b *nativeBackend) httpsDownloadClient() *http.Client {
 	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second}}
 	if b.httpClient != nil {
 		copy := *b.httpClient
@@ -92,6 +80,23 @@ func (b *nativeBackend) armbianImage() error {
 		}
 		return nil
 	}
+	return client
+}
+
+func (b *nativeBackend) armbianImage() error {
+	fmt.Fprintln(b.out, "Official Armbian Qidi X-6 / Plus4 minimal image\nhttps://www.armbian.com/boards/qidi-x6\nBuild: ./compile.sh BOARD=qidi-x6 RELEASE=trixie BUILD_DESKTOP=no BUILD_MINIMAL=yes KERNEL_CONFIGURE=no")
+	if b.switches["list-only"] {
+		return nil
+	}
+	base := b.value("url")
+	if base == "" {
+		base = "https://dl.armbian.com/qidi-x6/Trixie_current_minimal"
+	}
+	parsed, err := url.Parse(base)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+		return fmt.Errorf("Armbian image URL must use HTTPS")
+	}
+	client := b.httpsDownloadClient()
 	head, err := http.NewRequestWithContext(b.ctx, http.MethodHead, base, nil)
 	if err != nil {
 		return err

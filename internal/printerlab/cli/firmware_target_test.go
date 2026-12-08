@@ -12,12 +12,12 @@ import (
 	"github.com/cl-tim/hlab/internal/printerlab/migrate"
 )
 
-func directFirmwareFixture(t *testing.T, check bool) (plrFixture, string) {
+func directFirmwareFixture(t *testing.T, check bool, version string) (plrFixture, string) {
 	t.Helper()
 	fixture := plrFixture{argsPath: filepath.Join(t.TempDir(), "args.json")}
-	result := migrate.QIDIUpdateResult{Schema: 1, OK: true, Status: "checked", Model: "plus4", Target: "2.1.1", Before: "1.8.2", After: "1.8.2", CheckOnly: check, ConfigPolicy: "preserve", ScreenStatus: "pending"}
+	result := migrate.QIDIUpdateResult{Schema: 1, OK: true, Status: "checked", Model: "plus4", Target: version, Before: "1.8.2", After: "1.8.2", CheckOnly: check, ConfigPolicy: "preserve", ScreenStatus: "pending"}
 	if !check {
-		result.Status, result.After, result.ScreenStatus = "updated", "2.1.1", "acknowledged"
+		result.Status, result.After, result.ScreenStatus = "updated", version, "acknowledged"
 		result.Backup = "/var/lib/hlab/qidi-updates/" + strings.Repeat("a", 32)
 		result.BackupSHA256 = strings.Repeat("b", 64)
 		result.LocalBackup = filepath.Join(t.TempDir(), "recovery.tar.gz")
@@ -51,23 +51,26 @@ func TestDirectQIDIUpdateWorksWithTargetOnlyWithoutReadingOrSavingInventory(t *t
 			name = "check"
 		}
 		t.Run(name, func(t *testing.T) {
-			fixture, hostHome := directFirmwareFixture(t, check)
+			fixture, hostHome := directFirmwareFixture(t, check, "2.1.3")
 			args := []string{"--target", "192.0.2.20", "-o", "json"}
 			if check {
 				args = append(args, "--check")
 			} else {
 				args = append(args, "-y")
 			}
-			stdout, _, err := executeDirectFirmware(t, args...)
+			stdout, stderr, err := executeDirectFirmware(t, args...)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !json.Valid([]byte(stdout)) {
 				t.Fatalf("invalid output: %s", stdout)
 			}
+			if !strings.Contains(stderr, "/etc/resolv.conf") {
+				t.Fatalf("missing resolver notice: %s", stderr)
+			}
 			actual := readMigrationArgs(t, fixture)
 			joined := strings.Join(actual, " ")
-			for _, want := range []string{"update-qidi", "--printer 192.0.2.20", "--user mks", "--port 22", "--model plus4", "--firmware-version 2.1.1", "--moonraker-port 7125"} {
+			for _, want := range []string{"update-qidi", "--printer 192.0.2.20", "--user mks", "--port 22", "--model plus4", "--firmware-version 2.1.3", "--moonraker-port 7125"} {
 				if !strings.Contains(joined, want) {
 					t.Fatalf("missing %s in %s", want, joined)
 				}
@@ -92,7 +95,7 @@ func TestDirectQIDIUpdateWorksWithTargetOnlyWithoutReadingOrSavingInventory(t *t
 }
 
 func TestDirectQIDITargetForwardsOnlyExplicitConnectionOptions(t *testing.T) {
-	fixture, _ := directFirmwareFixture(t, true)
+	fixture, _ := directFirmwareFixture(t, true, "2.1.1")
 	_, _, err := executeDirectFirmware(t, "--target", "printer.example", "--model", "plus4", "--version", "2.1.1", "--user", "ops", "--ssh-port", "2222", "--identity", "/fixture/ssh key", "--moonraker-port", "17125", "--api-key-env", "FIXTURE_API_KEY", "--firmware-dir", "/fixture/firmware files", "--check", "-o", "json", "--config", "does-not-exist.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +135,7 @@ func TestDirectQIDIInvalidTargetsStopBeforeBackend(t *testing.T) {
 		{"identity-controls", []string{"--target", "printer.example", "--identity", "bad\nkey", "--check"}, "control character"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			fixture, _ := directFirmwareFixture(t, true)
+			fixture, _ := directFirmwareFixture(t, true, "2.1.3")
 			_, _, err := executeDirectFirmware(t, test.args...)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error=%v, want %s", err, test.want)

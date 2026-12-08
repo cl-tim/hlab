@@ -36,7 +36,8 @@ func newFirmwareReleasesCmd(a *app) *cobra.Command {
 }
 
 func (a *app) updateQIDI(cmd *cobra.Command, printer inventory.Printer, version, policy, firmwareDir string, hostOnly, check bool, wait time.Duration) error {
-	if _, err := migrate.QIDIReleaseFor(printer.Model, version); err != nil {
+	release, err := migrate.QIDIReleaseFor(printer.Model, version)
+	if err != nil {
 		return err
 	}
 	if policy != "preserve" && policy != "vendor" {
@@ -62,6 +63,9 @@ func (a *app) updateQIDI(cmd *cobra.Command, printer inventory.Printer, version,
 	} else {
 		args = append(args, "--confirm", migrate.QIDIUpdateAction)
 		fmt.Fprintf(a.errOut, "%s: preparing verified QIDI %s firmware and a local recovery backup before installation\n", printer.Name, version)
+	}
+	if release.InstallNotice != "" {
+		fmt.Fprintln(a.errOut, release.InstallNotice)
 	}
 	raw, runErr := a.migrationRunner().Output(cmd.Context(), args...)
 	result, parseErr := migrate.ParseQIDIUpdate(raw)

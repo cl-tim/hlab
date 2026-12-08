@@ -24,5 +24,38 @@
     },
     "preserve_paths": ["home/mks/cfg_with_0", "home/mks/cfg_with_1", "home/mks/cfg_with_2", "home/mks/cfg_with_3", "home/mks/cfg_with_4", "home/mks/scripts/plr/plr.sh"],
     "removed_globs": ["home/mks/klipper/klippy/extras/aht20_f.*", "home/mks/klipper/klippy/extras/box_detect.*", "home/mks/klipper/klippy/extras/box_extras.*", "home/mks/klipper/klippy/extras/box_rfid.*", "home/mks/klipper/klippy/extras/box_stepper.*", "home/mks/klipper/klippy/extras/buttons_irq.*", "home/mks/klipper/klippy/extras/multi_color_controller.*", "home/mks/moonraker/moonraker/components/extensions.*", "home/mks/moonraker/moonraker/components/frp_manager.*", "home/mks/moonraker/moonraker/components/mqtt.*", "home/mks/mcu_box_to_v1_*.bin"]
+  },
+  {
+    "model": "plus4",
+    "version": "2.1.3",
+    "device_marker": "QIDI@x-plus_4",
+    "account": "mks",
+    "architecture": "aarch64",
+    "package_name": "qidi-x-plus4",
+    "package_arch": "arm64",
+    "version_file": "/root/xindi/version",
+    "screen_device": "/dev/ttyS1",
+    "screen_version": "V213",
+    "minimum_version": "1.8.2",
+    "source": "https://github.com/QIDITECH/QIDI_PLUS4/releases/tag/Plus4_v2.1.3",
+    "archive": {
+      "url": "https://github.com/QIDITECH/QIDI_PLUS4/releases/download/Plus4_v2.1.3/Plus4_V2.1.3.rar",
+      "sha256": "c85df74e2fcc870d25aa5feec44decd4c2025c3943ced249927569a300d8c7c9",
+      "bytes": 24502241
+    },
+    "host": {
+      "filename": "QD_Plus4_SOC",
+      "sha256": "836fb5cbe95debd5142c2b125471d9241192f758388b051d9260824e32d3c459",
+      "bytes": 17772628
+    },
+    "screen": {
+      "filename": "QD_Plus4_UI",
+      "sha256": "2b015092b9409887f2323e3e815741bb1350956a3c1b3a8c0618f010ef54e3ca",
+      "bytes": 20540552
+    },
+    "preserve_paths": ["home/mks/cfg_with_0", "home/mks/cfg_with_1", "home/mks/cfg_with_2", "home/mks/cfg_with_3", "home/mks/cfg_with_4", "home/mks/scripts/plr/plr.sh"],
+    "removed_globs": ["home/mks/klipper/klippy/extras/aht20_f.*", "home/mks/klipper/klippy/extras/box_detect.*", "home/mks/klipper/klippy/extras/box_extras.*", "home/mks/klipper/klippy/extras/box_rfid.*", "home/mks/klipper/klippy/extras/box_stepper.*", "home/mks/klipper/klippy/extras/buttons_irq.*", "home/mks/klipper/klippy/extras/multi_color_controller.*", "home/mks/moonraker/moonraker/components/extensions.*", "home/mks/moonraker/moonraker/components/frp_manager.*", "home/mks/moonraker/moonraker/components/mqtt.*", "home/mks/mcu_box_to_v1_*.bin"],
+    "backup_paths": ["etc/resolv.conf"],
+    "install_notice": "QIDI's installer can restart dhcpcd and replace /etc/resolv.conf, even in LAN-only mode. The new hook can append 1.1.1.1 and 8.8.8.8 to DHCP-provided resolvers. The recovery backup includes the previous resolver file or symlink if present."
   }
 ]

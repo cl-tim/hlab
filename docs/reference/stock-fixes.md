@@ -57,7 +57,7 @@ heating, or triggering power-loss recovery.
 Default fixes run when their version and layout checks pass. Each optional fix
 requires the corresponding flag.
 
-| Fix | Stock 1.6.0 | Stock 1.8.2 | Stock 2.1.1 |
+| Fix | Stock 1.6.0 | Stock 1.8.2 | Stock 2.1.1 and 2.1.3 |
 | --- | --- | --- | --- |
 | [Box output-clock guard and RFID insertion](#box-output-clock-guard-and-rfid-insertion) | Skipped | Default | Default |
 | [Hardened power-loss recovery](#hardened-power-loss-recovery) | Skipped | Default | Default |
@@ -80,7 +80,7 @@ extra duplicates and duplicates split across includes are refused.
 
 The 1.6.0 updater package omits some base-image includes, including `plr.cfg`.
 Maintenance preserves them and the existing recovery scripts. Upgrading to
-2.1.1 through hlab still requires at least 1.8.2.
+2.1.3 through hlab still requires at least 1.8.2.
 
 ## Default fixes
 
@@ -91,6 +91,9 @@ Stock Box code on 1.8.2 and 2.1.1 can calculate the timing for `b_output` and
 Box MCU. That mismatch can cause a `Timer too close` shutdown. At Klipper
 startup, the guard validates both outputs and points each output at the MCU
 that owns its pin.
+
+2.1.3 ships the same Box extras binary as 2.1.1, so hlab uses the same guard.
+[Firmware comparison](https://github.com/timo-quinn/qidi-plus4-firmware/blob/518c5d6a6b371c2c02ed880e8dae38efd09f614c/docs/firmware/FIRMWARE-2.1.3.md)
 
 The guard also wraps QIDI's `RELOAD_ALL` command. It blocks automatic RFID
 insertion (`RFID=1`) by default. A printer whose saved
@@ -137,7 +140,7 @@ can repeat part of the print.
   `/home/mks/scripts/plr/` and create
   `/home/mks/printer_data/gcodes/.plr/` if missing.
 
-On 1.8.2 and 2.1.1, the installer requires the reviewed vendor source and the
+On 1.8.2, 2.1.1 and 2.1.3, the installer requires the reviewed vendor source and the
 existing `POWER_LOSS_RESUME` command to point to
 `bash /home/mks/scripts/plr/plr.sh`. It keeps that configuration command in
 place. During subsequent printing and recovery, the runtime can update
@@ -173,7 +176,7 @@ restores the logging policy and timer, while expired log contents are gone.
 
 ### Recovery-screen loop restart
 
-On 1.8.2 and 2.1.1, hlab checks
+On 1.8.2, 2.1.1 and 2.1.3, hlab checks
 `/home/mks/printer_data/logs/qidi.log` for a fresh burst of at least 50
 consecutive page 56 entries spanning one second or less. If
 `makerbase-client.service` is already active, the plan adds a restart of that
@@ -192,7 +195,7 @@ On 1.8.2, QIDI's status adapter can fail with
 that read-only property when missing, taking its value from the saved flag
 maintained by QIDI's `TOOL_CHANGE_START` and `TOOL_CHANGE_END` handlers.
 With no active Box, the shim waits for a Klipper start with Box configuration.
-On 2.1.1, hlab keeps any existing shim because the rewritten controller's
+On 2.1.1 and 2.1.3, hlab keeps any existing shim because the rewritten controller's
 continued need for it is unproven.
 
 **Files changed on 1.8.2**
@@ -208,7 +211,7 @@ continued need for it is unproven.
 `--box-motion-polling` bypasses the stock PB0 interrupt path, where the
 configured debounce interval is stored but never enforced. An interrupt storm
 can starve the Box MCU's watchdog task. Polling keeps the motion sensor enabled
-and avoids that interrupt path. The IRQ configuration remains present in 2.1.1.
+and avoids that interrupt path. The IRQ configuration remains present in 2.1.1 and 2.1.3.
 The watchdog failure was observed on earlier firmware. [Watchdog investigation](https://github.com/timo-quinn/qidi-plus4-firmware/blob/main/docs/fixes/QIDI-BOX-WATCHDOG-RESET.md).
 
 **Files changed** — The active configuration files containing the reviewed
@@ -283,7 +286,7 @@ A write failure is reported without trying the vendor's truncating writer.
   the section is missing from the active configuration.
 
 The fix requires `[save_variables]` and matching fingerprints for the reviewed
-vendor files. On 1.8.2 and 2.1.1 it also hooks direct saves when the Box module
+vendor files. On 1.8.2, 2.1.1 and 2.1.3 it also hooks direct saves when the Box module
 is loaded. On 1.6.0, the `legacy-1.6.0` profile optimizes `SAVE_VARIABLE`
 and leaves the separate `save_variable(section, option, value)` helper in
 place. Installing or rolling back leaves the saved-variable data file alone.
@@ -338,9 +341,8 @@ The recovery-screen and checkpoint-startup fixes were added in
 [9cffc01](https://github.com/cl-tim/hlab/commit/9cffc01a2540cfb5c1c0447efc9bb18cc1fcfdfa).
 Update an older hlab binary before checking or applying them. See
 [installation and source builds](../getting-started.md#install).
-The checkpoint and screen-recovery workflow below applies to stock 1.8.2/2.1.1;
-for this troubleshooting workflow, stock 1.6.0 supports the applicable
-system log limits and optional persistent USB logging.
+The checkpoint and screen-recovery workflow below applies to stock 1.8.2, 2.1.1 and 2.1.3.
+Stock 1.6.0 supports the applicable system log limits and optional persistent USB logging.
 
 ### Preserve and inspect evidence
 

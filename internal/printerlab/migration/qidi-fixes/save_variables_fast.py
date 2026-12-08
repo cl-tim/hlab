@@ -23,6 +23,7 @@ SAVE_PROFILES = {
 STOCK_BOX_SHA256 = {
     '1.8.2': 'fdeb7df7366e7712d9a74e46267f28781c44680f9c00da954b051fa7cb652d4c',
     '2.1.1': 'c563d1352623774ca92fd2c500ef80bcb8f0407381981fa811c7476234fcaac7',
+    '2.1.3': 'c563d1352623774ca92fd2c500ef80bcb8f0407381981fa811c7476234fcaac7',
 }
 NAME = re.compile(r'[A-Za-z0-9_]+\Z')
 
@@ -35,7 +36,7 @@ def check_native_shadow(extras):
 
 def validate_sources(extras, version):
     profile = 'legacy-1.6.0' if version == '1.6.0' else 'box-era'
-    if version not in ('1.6.0', '1.8.2', '2.1.1'):
+    if version != '1.6.0' and version not in STOCK_BOX_SHA256:
         raise ValueError('Unreviewed saved-variable firmware version')
     check_native_shadow(extras)
     with open(os.path.join(str(extras), 'save_variables.py'), 'rb') as stream:

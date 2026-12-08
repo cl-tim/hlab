@@ -4,14 +4,14 @@
 
 ```powershell
 hlab printer firmware releases                       # works without an inventory
-hlab printer firmware releases plus4 -o json          # versions, URLs and pinned SHA-256 values
+hlab printer firmware releases plus4 -o json          # versions, download sources and SHA-256 values
 hlab printer firmware update --target printer.local --check
 hlab printer firmware update --target printer.local -y
-hlab printer firmware update --target 192.0.2.20 --version 2.1.1 --user mks --identity ~/.ssh/printer -y
+hlab printer firmware update --target 192.0.2.20 --version 2.1.3 --user mks --identity ~/.ssh/printer -y
 hlab printer firmware update --target printer.local --firmware-dir ./downloads -y
-hlab printer firmware update printer-a --version 2.1.1 --check
-hlab printer firmware update printer-a --version 2.1.1 -y
-hlab printer firmware update printer-a --version 2.1.1 --firmware-dir ./downloads -y
+hlab printer firmware update printer-a --version 2.1.3 --check
+hlab printer firmware update printer-a --version 2.1.3 -y
+hlab printer firmware update printer-a --version 2.1.3 --firmware-dir ./downloads -y
 ```
 
 **Standalone use:** `--target HOST` accepts one hostname or IPv4 address and
@@ -23,8 +23,9 @@ can use the same mode without inheriting connection settings from saved devices.
 Without `--version`, direct targets select the newest release in hlab's reviewed
 catalogue. The model is inferred only when that selection has one model; use
 `--model plus4` if multiple models match. The printer's live device identity
-must still match the selected profile before installation. `--version 2.1.1`
-selects that reviewed version explicitly. There is no unreviewed `latest` URL.
+must still match the selected profile before installation. `--version 2.1.3`
+selects that reviewed version explicitly. The update requires stock 1.8.2
+or newer and advances the installed version.
 
 #### Direct connection help
 
@@ -97,11 +98,24 @@ files such as material profiles are retained. Existing local Python extensions
 outside the vendor replacement paths remain installed. A successful startup
 does not certify every custom macro's runtime compatibility with new APIs.
 
-Before installation, hlab downloads the exact reviewed payloads over HTTPS,
-checks their lengths and SHA-256 hashes, and checks the embedded version and
-package identity. QIDI's Debian package version is not the firmware version.
-Moving OTA URLs are never treated as `latest`: if their contents change, the
-update refuses installation until a new release profile is reviewed.
+For 2.1.3, hlab downloads the official GitHub release archive to the computer,
+checks its length and SHA-256, extracts both payloads in memory, and verifies
+their lengths and hashes before staging them on the printer. The printer
+rechecks the staged bytes, embedded version, and Debian package identity.
+The 2.1.1 profile still expects the exact reviewed Aliyun OTA payloads and
+rejects replacement files at those URLs.
+
+#### DNS changes in 2.1.3
+
+QIDI's installer can replace a symlink at `/etc/resolv.conf` and restart
+`dhcpcd` if it is active. The new hook can append `1.1.1.1` and `8.8.8.8`
+to DHCP-provided resolvers even in LAN-only mode. hlab records the previous
+resolver file or symlink and any existing DHCP exit hook in
+`files-before.tar.gz`. The `preserve` policy still restores printer settings
+and lets the vendor's new DNS policy take effect. If the restart interrupts
+SSH, use the [recovery backup](#recovery) and check the printer's current IP
+address before taking further action.
+[Firmware comparison](https://github.com/timo-quinn/qidi-plus4-firmware/blob/518c5d6a6b371c2c02ed880e8dae38efd09f614c/docs/firmware/FIRMWARE-2.1.3.md)
 
 #### Offline updates
 
@@ -114,9 +128,11 @@ needed in this mode. `--check --firmware-dir DIRECTORY` also validates the local
 files without transferring or installing them.
 
 1. On the computer, run `./hlab printer firmware releases plus4 -o json` to
-   see the reviewed firmware's `host.url` and `screen.url`.
-2. Download both URLs into one folder, keeping the filenames `QD_Plus4_SOC`
-   and `QD_Plus4_UI`.
+   find the reviewed source. For 2.1.3, use `archive.url`. For 2.1.1, the
+   catalogue lists the pinned `host.url` and `screen.url`.
+2. For 2.1.3, extract the official RAR using a RAR5-capable extractor. Put
+   `QD_Plus4_SOC` and `QD_Plus4_UI` together in one folder. For 2.1.1, place
+   the exact pinned payloads in the folder under the same filenames.
 3. Pass that folder to both the check and update commands. For example, for a
    folder named `firmware` beside the hlab program:
 

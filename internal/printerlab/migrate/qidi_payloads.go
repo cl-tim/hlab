@@ -1,12 +1,20 @@
 package migrate
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/nwaples/rardecode/v2"
 )
 
 // verifiedQIDIFiles accepts only the catalogue's exact bytes, regardless of
@@ -22,11 +30,18 @@ func verifiedQIDIFiles(directory string, release QIDIRelease, hostOnly bool) (ma
 	}
 	files := map[string][]byte{}
 	for name, artifact := range artifacts {
-		address, err := url.Parse(artifact.URL)
-		if err != nil {
-			return nil, err
+		vendorName := artifact.Filename
+		if vendorName == "" {
+			address, err := url.Parse(artifact.URL)
+			if err != nil {
+				return nil, err
+			}
+			vendorName = path.Base(address.Path)
 		}
-		filename := filepath.Join(directory, path.Base(address.Path))
+		if vendorName == "." || vendorName == ".." || strings.ContainsAny(vendorName, "/\\:") {
+			return nil, fmt.Errorf("invalid reviewed QIDI payload filename")
+		}
+		filename := filepath.Join(directory, vendorName)
 		info, err := os.Lstat(filename)
 		if err != nil || !info.Mode().IsRegular() || info.Size() != artifact.Bytes {
 			return nil, fmt.Errorf("missing or wrong-sized reviewed QIDI payload: %s", filename)
@@ -39,6 +54,72 @@ func verifiedQIDIFiles(directory string, release QIDIRelease, hostOnly bool) (ma
 			return nil, fmt.Errorf("QIDI payload checksum mismatch: %s", filename)
 		}
 		files[name] = raw
+	}
+	return files, nil
+}
+
+func (b *nativeBackend) downloadQIDIArchive(release QIDIRelease) (map[string][]byte, error) {
+	ctx, cancel := context.WithTimeout(b.ctx, 2*time.Minute)
+	defer cancel()
+	archive := release.Archive
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, archive.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	if request.URL.Scheme != "https" || request.URL.Host == "" {
+		return nil, fmt.Errorf("QIDI release archive URL must use HTTPS")
+	}
+	response, err := b.httpsDownloadClient().Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("download QIDI release archive: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("QIDI release archive download returned HTTP %d", response.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, archive.Bytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read QIDI release archive: %w", err)
+	}
+	return unpackQIDIArchive(raw, release)
+}
+
+func unpackQIDIArchive(raw []byte, release QIDIRelease) (map[string][]byte, error) {
+	if int64(len(raw)) != release.Archive.Bytes || hashBytes(raw) != release.Archive.SHA256 {
+		return nil, fmt.Errorf("QIDI release archive does not match the reviewed size and SHA-256")
+	}
+	reader, err := rardecode.NewReader(bytes.NewReader(raw), rardecode.MaxDictionarySize(64<<20))
+	if err != nil {
+		return nil, fmt.Errorf("open QIDI release archive: %w", err)
+	}
+	artifacts := map[string]QIDIArtifact{"host.deb": release.Host, "screen.tft": release.Screen}
+	names := map[string]string{release.Host.Filename: "host.deb", release.Screen.Filename: "screen.tft"}
+	files := make(map[string][]byte, len(artifacts))
+	for {
+		header, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read QIDI release archive: %w", err)
+		}
+		name, expected := names[header.Name]
+		artifact := artifacts[name]
+		if !expected || files[name] != nil || !header.Mode().IsRegular() || header.LinkType != 0 ||
+			header.UnKnownSize || header.UnPackedSize != artifact.Bytes {
+			return nil, fmt.Errorf("unexpected QIDI release archive entry %q", header.Name)
+		}
+		data, err := io.ReadAll(io.LimitReader(reader, artifact.Bytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("unpack QIDI payload %q: %w", header.Name, err)
+		}
+		if int64(len(data)) != artifact.Bytes || hashBytes(data) != artifact.SHA256 {
+			return nil, fmt.Errorf("QIDI payload checksum mismatch: %s", header.Name)
+		}
+		files[name] = data
+	}
+	if len(files) != len(artifacts) {
+		return nil, fmt.Errorf("QIDI release archive is missing a reviewed payload")
 	}
 	return files, nil
 }

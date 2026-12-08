@@ -23,6 +23,7 @@ func newFirmwareUpdateCmd(a *app) *cobra.Command {
 		Long: "Stock QIDI updates use reviewed releases listed by firmware releases.\n" +
 			"Use --target HOST to update a stock QIDI printer without an inventory entry.\n" +
 			"Direct targets default to the newest reviewed release; --version pins a release.\n" +
+			"The Plus4 2.1.3 archive is downloaded and verified on this computer.\n" +
 			"Direct targets use only command-line connection settings and normal SSH access;\n" +
 			"no configuration is loaded, no printer is enrolled, and no account/key is installed.\n" +
 			"Verify and retain a desktop recovery backup, install the vendor Linux package\n" +
@@ -35,8 +36,8 @@ func newFirmwareUpdateCmd(a *app) *cobra.Command {
 			"With --check, fetch upstream and verify the current host without changing its\n" +
 			"checkout or restarting it. SSH and a working loopback Moonraker API are required.",
 		Example: "  hlab printer firmware update --target printer.local --check\n" +
-			"  hlab printer firmware update --target 192.0.2.20 --version 2.1.1 -y\n" +
-			"  hlab printer firmware update saved-printer --version 2.1.1 --check",
+			"  hlab printer firmware update --target 192.0.2.20 --version 2.1.3 -y\n" +
+			"  hlab printer firmware update saved-printer --version 2.1.3 --check",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if directFirmwareUpdate(cmd) {
 				if len(args) != 0 {
@@ -121,7 +122,7 @@ func newFirmwareUpdateCmd(a *app) *cobra.Command {
 	}
 	command.Flags().BoolVar(&check, "check", false, "check prerequisites without installing or restarting (mainline also fetches upstream)")
 	command.Flags().StringVar(&version, "version", "", "stock QIDI release (direct targets default to newest reviewed; saved stock printers require a version)")
-	command.Flags().StringVar(&firmwareDir, "firmware-dir", "", "use verified vendor payload files from this PC instead of downloading on the printer")
+	command.Flags().StringVar(&firmwareDir, "firmware-dir", "", "use verified vendor payload files from this PC without downloading")
 	command.Flags().BoolVar(&hostOnly, "host-only", false, "update stock QIDI Linux firmware without flashing the touchscreen")
 	command.Flags().StringVar(&configPolicy, "config-policy", "preserve", "stock QIDI configuration policy: preserve existing files, or install vendor defaults")
 	command.Flags().DurationVar(&wait, "wait-timeout", 3*time.Minute, "maximum startup verification time (including host tuning)")

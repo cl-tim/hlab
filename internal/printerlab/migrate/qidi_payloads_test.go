@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,5 +89,37 @@ func TestWorkstationQIDIStagingUsesBinaryStdinAndFixedNames(t *testing.T) {
 	cleanup()
 	if !cleaned {
 		t.Fatal("staging cleanup omitted")
+	}
+}
+
+func TestQIDIArchiveRejectsCorruptionBeforeDecoding(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "wrong archive")
+	}))
+	defer server.Close()
+	b := nativeTestBackend(t)
+	b.httpClient = server.Client()
+	release := QIDIRelease{Archive: &QIDIArtifact{
+		URL: server.URL, Bytes: int64(len("wrong archive")), SHA256: hashBytes([]byte("right archive")),
+	}}
+	if _, err := b.downloadQIDIArchive(release); err == nil || !strings.Contains(err.Error(), "reviewed size and SHA-256") {
+		t.Fatalf("corrupt archive: %v", err)
+	}
+	release.Archive.SHA256 = hashBytes([]byte("wrong archive"))
+	if _, err := b.downloadQIDIArchive(release); err == nil || !strings.Contains(err.Error(), "open QIDI release archive") {
+		t.Fatalf("invalid archive format: %v", err)
+	}
+}
+
+func TestExtractedQIDIPayloadsUseReviewedArchiveFilenames(t *testing.T) {
+	host := []byte("reviewed host")
+	release := QIDIRelease{Host: QIDIArtifact{Filename: "QD_Plus4_SOC", Bytes: int64(len(host)), SHA256: hashBytes(host)}}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "QD_Plus4_SOC"), host, 0600); err != nil {
+		t.Fatal(err)
+	}
+	files, err := verifiedQIDIFiles(dir, release, true)
+	if err != nil || !bytes.Equal(files["host.deb"], host) {
+		t.Fatalf("verified archive payloads: %v", err)
 	}
 }

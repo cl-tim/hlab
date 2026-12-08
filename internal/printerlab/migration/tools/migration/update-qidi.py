@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reviewed stock QIDI updates. Python 3.7 compatible; streamed as root over SSH.
 
-Preparation downloads pinned artifacts and creates recovery files. Go transfers
+Preparation verifies staged or downloaded artifacts and creates recovery files. Go transfers
 and verifies the recovery archive on the workstation before authorizing apply.
 No automatic retry or rollback of an interrupted firmware installation.
 """
@@ -310,6 +310,8 @@ class QIDIUpdate:
                 raise UpdateError("Workstation firmware does not match the reviewed release")
             shutil.copyfile(str(source), str(target))
             return
+        if not artifact.get("url"):
+            raise UpdateError("This QIDI release must be staged from the workstation")
         digest, count = hashlib.sha256(), 0
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(artifact["url"], timeout=30) as source, target.open("xb") as output:
@@ -376,7 +378,8 @@ class QIDIUpdate:
         supplied = self.package_paths()
         protected = self.protected_paths()
         before = self.fingerprint(protected)
-        existing = [path for path in supplied if path.exists() or path.is_symlink()]
+        backup_paths = supplied + [ROOT / name for name in self.release.get("backup_paths", [])]
+        existing = [path for path in backup_paths if path.exists() or path.is_symlink()]
         for pattern in self.release["removed_globs"]:
             existing += [Path(path) for path in glob.glob(str(ROOT / pattern))]
         existing += [ROOT / "var/lib/dpkg"] + list((ROOT / "var/lib/dpkg").rglob("*"))

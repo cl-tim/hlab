@@ -67,8 +67,13 @@ func ParseQIDIFixes(raw []byte) (QIDIFixesResult, error) {
 		}
 		return result, nil
 	}
-	if (result.Version != "1.6.0" && result.Version != "1.8.2" && result.Version != "2.1.1") || result.Error != "" {
-		return result, fmt.Errorf("unsupported fixes version or contradictory success")
+	switch result.Version {
+	case "1.6.0", "1.8.2", "2.1.1", "2.1.3":
+	default:
+		return result, fmt.Errorf("unsupported fixes version")
+	}
+	if result.Error != "" {
+		return result, fmt.Errorf("contradictory QIDI fixes success receipt")
 	}
 	if result.Version == "1.6.0" && (result.Polling || result.BoxDrying) {
 		return result, fmt.Errorf("Box fixes are not supported on stock Plus4 1.6.0")
@@ -131,7 +136,7 @@ func (b *nativeBackend) qidiFixes() error {
 			return fmt.Errorf("Moonraker API key environment is missing or invalid")
 		}
 	}
-	release, err := QIDIReleaseFor("plus4", "2.1.1")
+	release, err := SelectQIDIRelease("plus4", "")
 	if err != nil {
 		return err
 	}

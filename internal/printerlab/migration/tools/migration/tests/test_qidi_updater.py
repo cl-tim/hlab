@@ -5,10 +5,12 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import time
 import subprocess
+import tarfile
 import unittest
 from unittest.mock import patch
 
@@ -156,6 +158,44 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(result["status"], "checked")
         prepare.assert_not_called()
         apply.assert_not_called()
+
+    def test_213_recovery_archive_keeps_resolver_before_image_and_existing_hook(self):
+        releases = json.loads((HELPER.parent / "qidi-releases.json").read_text())
+        release = next(release for release in releases if release["version"] == "2.1.3")
+        update = qidi.QIDIUpdate(options(release=release))
+        update.config.mkdir(parents=True)
+        etc = self.root / "etc"
+        etc.mkdir()
+        resolver = etc / "resolv.conf"
+        hook = etc / "dhcpcd.exit-hook"
+        hook.write_bytes(b"existing hook")
+        (self.root / "var/lib/dpkg").mkdir(parents=True)
+        for kind in ("absent", "file", "symlink"):
+            with self.subTest(kind=kind):
+                if kind == "file":
+                    resolver.write_bytes(b"nameserver 192.0.2.53\n")
+                if kind == "symlink":
+                    if os.name != "posix":
+                        self.skipTest("Linux resolver symlink fixture")
+                    resolver.unlink()
+                    resolver.symlink_to("../run/resolv.conf")
+                with patch.object(qidi, "TRANSACTIONS", self.root / "transactions"), patch.object(qidi.os, "sync"), \
+                        patch.object(update, "download"), patch.object(update, "package_paths", return_value=[hook]), \
+                        patch.object(update, "enabled_state", return_value="active"), patch.object(update, "api", return_value={}):
+                    update.prepare(["mcu"])
+                self.assertTrue(update.result["ok"])
+                with tarfile.open(update.transaction / "files-before.tar.gz") as archive:
+                    self.assertEqual(archive.extractfile("etc/dhcpcd.exit-hook").read(), b"existing hook")
+                    if kind == "symlink":
+                        entry = archive.getmember("etc/resolv.conf")
+                        self.assertTrue(entry.issym())
+                        self.assertEqual(entry.linkname, "../run/resolv.conf")
+                    elif kind == "file":
+                        self.assertEqual(archive.extractfile("etc/resolv.conf").read(), resolver.read_bytes())
+                    else:
+                        self.assertNotIn("etc/resolv.conf", archive.getnames())
+                with tarfile.open(update.transaction / "config.tar.gz") as archive:
+                    self.assertNotIn("etc/resolv.conf", archive.getnames())
 
     def test_preflight_rejects_wrong_live_model_before_any_installer(self):
         (self.root / "dev_info.txt").write_text("QIDI@wrong-model")

@@ -178,10 +178,12 @@ class SavesTests(SavesFixture):
         self.assertEqual(self.extension.fallbacks, 3)
 
     def test_source_gate_and_python37_syntax(self):
-        self.fast.validate_sources(self.root, '2.1.1')
+        for version in ('2.1.1', '2.1.3'):
+            self.fast.validate_sources(self.root, version)
         (self.root / 'box_extras.so').write_bytes(b'unknown binary')
-        with self.assertRaisesRegex(ValueError, 'Unreviewed'):
-            self.fast.validate_sources(self.root, '2.1.1')
+        for version in ('2.1.1', '2.1.3'):
+            with self.assertRaisesRegex(ValueError, 'Unreviewed'):
+                self.fast.validate_sources(self.root, version)
         ast.parse(SOURCE.read_text(), feature_version=(3, 7))
 
 

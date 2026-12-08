@@ -322,7 +322,7 @@ timeout: 120
                         self.fix.verify(plan)
 
     def test_version_scopes_status_shim_without_removing_existing_shim(self):
-        for version in ('1.8.2', '2.1.1'):
+        for version in ('1.8.2', '2.1.1', '2.1.3'):
             self.updater.version.return_value = version
             plan = self.fix.plan()
             writes = plan['writes']

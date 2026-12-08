@@ -62,6 +62,13 @@ payloads from QIDI's Aliyun OTA service. The payloads were inspected on
 The catalogue records the exact URLs, byte lengths and SHA-256 hashes; vendor
 binaries are downloaded at runtime and are not embedded or redistributed.
 
+The 2.1.3 profile pins QIDI's official USB RAR and both payloads. hlab checks
+the archive on the workstation before decoding it with
+[rardecode v2.4.5](https://github.com/nwaples/rardecode/tree/v2.4.5).
+Its BSD notice is included in `LICENSE.rardecode` and the executable's asset bundle.
+The [2.1.3 comparison](https://github.com/timo-quinn/qidi-plus4-firmware/blob/518c5d6a6b371c2c02ed880e8dae38efd09f614c/docs/firmware/FIRMWARE-2.1.3.md)
+records release and member hashes and the added DHCP DNS hook.
+
 References:
 
 - [Official update procedure](https://wiki.qidi3d.com/en/X-Plus4/Manual/firmware-update)
@@ -74,10 +81,10 @@ References:
 [Valve-Oil's saved-variable optimization](https://github.com/thelegendtubaguy/Valve-Oil/blob/c89dddc475b73e060027ff5a2489239df1b14406/installer/klipper/extras/save_variables_fast.py).
 It adds file and directory fsync, uses QIDI's in-memory ConfigParser/literal
 round trip, exposes hook/write counters, and omits Valve-Oil's variable-name
-migration. Installation is restricted to the reviewed stock Plus4 1.6.0, 1.8.2
-and 2.1.1 source fingerprints. The 1.6.0 profile excludes Box additions; newer
-profiles pin each version's Box binary. No vendor
-binary is shipped. The GPLv3 stock `save_variables.py` in the test fixtures is
+migration. Installation is restricted to reviewed stock Plus4 1.6.0, 1.8.2,
+2.1.1 and 2.1.3 source fingerprints. The 1.6.0 profile excludes Box additions.
+Newer profiles pin each version's Box binary. The GPLv3 stock
+`save_variables.py` in the test fixtures is
 the stock OTA copy of [QIDI's Klipper source](https://github.com/QIDITECH/klipper/blob/4bb7c6337936ef273e621d1f55bc0ef92114785d/klippy/extras/save_variables.py),
 preserving its CRLF bytes: SHA-256
 `0327ce54b1a7286d97b0b2fbe008ecc9a36057a5d12642fd6237552c5e77b682`.

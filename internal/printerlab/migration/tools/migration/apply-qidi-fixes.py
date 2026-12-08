@@ -321,8 +321,8 @@ class Fixes:
         if Path('/dev_info.txt').read_text().strip() != release['device_marker'] or os.uname().machine != release['architecture']:
             raise FixError('Expected the reviewed aarch64 QIDI Plus4 stock layout')
         version = self.updater.version()
-        if version not in ('1.6.0', '1.8.2', '2.1.1'):
-            raise FixError('Fixes are reviewed only for stock Plus4 1.6.0, 1.8.2 and 2.1.1')
+        if version not in ('1.6.0', '1.8.2', '2.1.1', '2.1.3'):
+            raise FixError('Fixes are reviewed only for stock Plus4 1.6.0, 1.8.2, 2.1.1 and 2.1.3')
         self.result['version'] = version
         return version
 
@@ -465,7 +465,7 @@ class Fixes:
         if version == '1.8.2':
             sections.append('box_status_compat')
         elif not legacy:
-            self.result['notes'].append('2.1.1 status-shim need is unproven; existing shim retained, no new shim installed')
+            self.result['notes'].append('%s status-shim need is unproven; existing shim retained, no new shim installed' % version)
         for section in sections:
             target = self.updater.home / 'klipper/klippy/extras' / (section + '.py')
             desired[str(target)] = base64.b64decode(self.options['assets']['qidi-fixes/' + section + '.py'])
