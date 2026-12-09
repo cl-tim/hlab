@@ -95,18 +95,25 @@ against this stock implementation.
 
 ### Legacy Plus4 1.6.0 profile
 
-The config fixtures come from QIDI's [1.6.0 tag](https://github.com/QIDITECH/QIDI_PLUS4/tree/f2b5caf92080c19acf7ab86630db99bdea8ee845/config).
-The printer config SHA-256 is
-`fcd37f9d390f1f4693754ad001364309dd1130028ac816e348cb2d463d230d88`;
-the macro fixture SHA-256 is
-`8399017d98d3661d48ec6d95f1294d5db62ccbb7d76885ecf2cfae57b3174d1b`.
-Only the exact duplicate resonance-tester stanza pair in that printer config
-is accepted. Base-image includes are not supplied in the updater archive;
-tests use synthetic placeholders and require their bytes to be preserved.
-The downloaded official archive (`PLUS4_V1.6.0.rar`, SHA-256
-`dbf869c69b9c8d5c42d9b11396be33f739942ecb114a420793e14a15ffc3cc30`)
-has the same printer config and adds `Z_TILT_ADJUST` to the tagged print-start
-macro. No archive or vendor executable is shipped here.
+The config fixtures are the exact files from QIDI's
+[official 1.6.0 USB archive](https://github.com/QIDITECH/QIDI_PLUS4/releases/tag/Plus4_V1.6.0).
+The archive SHA-256 is
+`dbf869c69b9c8d5c42d9b11396be33f739942ecb114a420793e14a15ffc3cc30`.
+The `printer.cfg` SHA-256 is
+`fcd37f9d390f1f4693754ad001364309dd1130028ac816e348cb2d463d230d88`,
+which matches QIDI's
+[published tag](https://github.com/QIDITECH/QIDI_PLUS4/tree/f2b5caf92080c19acf7ab86630db99bdea8ee845/config).
+The packaged `gcode_macro.cfg` SHA-256 is
+`04b4a9d54882fac939fe0e971f4a115d0ea39cf78a3660cf387609fd1a26382b`.
+The package adds an active `Z_TILT_ADJUST` before `G29` in `PRINT_START`.
+The transaction test checks that the packaged macro stays byte-identical
+during apply and rollback.
+[USB package analysis](https://github.com/timo-quinn/qidi-plus4-firmware/blob/05dd0b7876fb79cf27750df17f7113de6cc65a53/docs/firmware/FIRMWARE-1.6.0.md)
+
+The configuration check permits the exact duplicate resonance-tester
+stanza pair in the stock printer config. Tests use synthetic placeholders
+for the base-image includes omitted from the USB archive and require their
+bytes to be preserved.
 
 The GPLv3 legacy save-variable fixture is the tag's pinned
 [Klipper source](https://github.com/QIDITECH/klipper/blob/a363ac03e0b4d0bf5dfdc2b6a79f5d270e906e08/klippy/extras/save_variables.py),
@@ -114,7 +121,12 @@ including its copyright notice. Its LF SHA-256 is
 `168b64a2ae3022b7a3a6dac24fb9c0de541b152bd0cf1bbbc385b72c14cc8edf`;
 the otherwise identical CRLF variant is
 `362397ede2e1d79819b090632ab9bf11e8df80ef1b853a65f6c5a339afd057bf`.
-Tests compare legacy command output with that vendor implementation, preserve
-its direct section writer, and reject cross-version or unknown sources.
-The PLR source patch matches the tagged source, but the complete base-image
-recovery entrypoint has not been reviewed, so 1.6.0 maintenance skips PLR.
+The USB archive omits `save_variables.py`. The optional fix checks the
+installed source against these fingerprints before enabling the optimization.
+Tests compare legacy command output with the vendor implementation and
+preserve its direct section writer.
+
+The 1.6.0 package supplies the same `plr.sh` as 1.4.3. It omits `plr.cfg`
+and `virtual_sdcard.py`, so the package cannot establish the installed
+recovery chain. hlab continues to skip power-loss recovery hardening and
+recovery-screen restarts on 1.6.0.

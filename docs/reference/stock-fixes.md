@@ -73,14 +73,21 @@ requires the corresponding flag.
 
 #### Firmware 1.6.0
 
-The 1.6.0 profile requires a non-Box installation. It refuses Box modules,
-configuration sections and controllers. The exact two vendor
-`[resonance_tester]` stanzas may remain together in one file. Changed stanzas,
-extra duplicates and duplicates split across includes are refused.
+The 1.6.0 profile requires a non-Box installation. It refuses the Box extras
+module, Box configuration sections and Box controllers. The exact two
+vendor `[resonance_tester]` stanzas may remain together in one file.
+Changed stanzas, extra duplicates and duplicates split across includes are
+refused.
 
-The 1.6.0 updater package omits some base-image includes, including `plr.cfg`.
-Maintenance preserves them and the existing recovery scripts. Upgrading to
-2.1.3 through hlab still requires at least 1.8.2.
+The official USB archive adds a Z tilt step before mesh generation in
+`PRINT_START`. The fixes preserve that macro and its chamber-heating
+sequence. `--fast-probing` adjusts the reviewed tilt and mesh speeds in the
+configuration. [USB package analysis](https://github.com/timo-quinn/qidi-plus4-firmware/blob/05dd0b7876fb79cf27750df17f7113de6cc65a53/docs/firmware/FIRMWARE-1.6.0.md)
+
+The archive supplies the same recovery wrapper as 1.4.3 and omits base-image
+files including `plr.cfg` and `virtual_sdcard.py`. The 1.6.0 fixes preserve
+the existing recovery setup. Upgrading to 2.1.3 through hlab requires at
+least 1.8.2.
 
 ## Default fixes
 

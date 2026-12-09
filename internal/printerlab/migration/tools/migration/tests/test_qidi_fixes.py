@@ -113,6 +113,8 @@ timeout: 120
     def test_legacy_transaction_is_idempotent_and_rolls_back_without_box_or_plr_writes(self):
         self.legacy_configuration()
         before = {path: path.read_bytes() for path in self.config.glob('*.cfg')}
+        macros = self.config / 'gcode_macro.cfg'
+        self.assertIn(b'    Z_TILT_ADJUST\n    G29\n', before[macros])
         saved = self.config / 'saved_variables.cfg'
         saved.write_bytes(b'[Variables]\nlegacy_value = 17\n')
         self.fix.options.update(fast_probing=True, fast_variable_saves=True,
@@ -125,8 +127,10 @@ timeout: 120
             self.assertFalse(plan['plr_changed'])
             self.assertEqual(plan['probe_sections'], ['bed_mesh', 'z_tilt'])
             self.assertIsNone(plan['runout'])
+            self.assertNotIn(str(macros), plan['writes'])
             self.fix.plr.assert_not_called()
             self.fix.apply()
+            self.assertEqual(macros.read_bytes(), before[macros])
             self.assertIn('[save_variables_fast]', self.printer.read_text())
             self.assertNotIn('box_output_clock_guard', self.printer.read_text())
             self.assertFalse(self.fix.plan()['changed'])
