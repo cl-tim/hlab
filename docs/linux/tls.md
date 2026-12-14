@@ -120,6 +120,34 @@ devices. Native certificates use Caddy's short-lived defaults (normally 12
 hours). Keep the authority running for renewal. Devices powered off for longer
 periods obtain a new certificate when they start again and can reach the CA.
 
+### HTTP-01 clients (Kubernetes cert-manager)
+
+cert-manager cannot answer TLS-ALPN-01. `tls.httpChallenge` opens a second
+ACME directory on the authority, issuing only for its own listed names over
+HTTP-01 on port 80. Device names stay on the TLS-ALPN-01 directory, and a name
+cannot be listed in both. Wildcards are refused. Caddy renews its intermediate
+only in the last 20% of its life, while an ACME client renews at two thirds of a
+certificate's; the lifetime limit keeps every served chain renewed before its
+intermediate expires. A changed `intermediateLifetime` applies when the current
+intermediate next renews.
+
+```yaml
+tls:
+  intermediateLifetime: 2160h       # default 168h
+  httpChallenge:
+    port: 8444                      # https://<authorityDNS>:8444/acme/hlab/directory
+    lifetime: 336h                  # at most 30% of the intermediate lifetime
+    names:
+      - {name: app.example.test, address: 192.168.1.240}
+```
+
+These names are usually outside the `lan` zone. `tls dns <dns-host> --apply`
+publishes each as a zone of its own holding one A record, so the server answers
+for exactly that name and not its siblings. Run it on every resolver in
+`tls.resolvers` (with `--http-only` where the `lan` zone is a replica): the CA
+validates through those resolvers. Point the client at the HTTP-01 directory and
+trust the pinned root (`hlab-root-ca.crt`) in its `caBundle`.
+
 After adding or removing services, run `tls dns`, `tls ca` and `tls apply`
 again with `--apply`. Removed listeners are pruned when their device is next
 applied with at least one declared service. Removing the final service from a

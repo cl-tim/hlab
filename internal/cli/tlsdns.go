@@ -7,14 +7,16 @@ import (
 	"strings"
 
 	"github.com/cl-tim/hlab/internal/dnssync"
+	"github.com/cl-tim/hlab/internal/inventory"
 	printerconfig "github.com/cl-tim/hlab/internal/printerlab/config"
+	"github.com/cl-tim/hlab/internal/sshx"
 	"github.com/cl-tim/hlab/internal/tlsmgr"
 	"github.com/spf13/cobra"
 )
 
 func newTLSDNSCmd(a *app) *cobra.Command {
 	var zone string
-	var apply bool
+	var apply, httpOnly bool
 	cmd := &cobra.Command{Use: "dns <dns-host>", Short: "Publish TLS names at their actual device addresses", Long: "Publish the CA and TLS service names to Technitium, preserving unrelated records.\nOnly declared TLS names are changed; SSH host records cannot be redirected to another device.\nThe selected DNS host must hold a writable primary zone. Replicated secondary zones\nreceive the update through their normal zone transfer.", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		c, err := a.tlsConfig()
 		if err != nil {
@@ -27,11 +29,21 @@ func newTLSDNSCmd(a *app) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		want, err := a.tlsDNSRecords(cmd.Context(), c, zone)
+		d, err := a.newDialer()
 		if err != nil {
 			return err
 		}
-		d, err := a.newDialer()
+		if apply && a.insecureHostKey {
+			return fmt.Errorf("TLS DNS changes require verified SSH host keys")
+		}
+		hostPlan, err := a.tlsHostZones(cmd, d, h, c, apply)
+		if err != nil {
+			return err
+		}
+		if httpOnly {
+			return a.reportDNSPlan(hostPlan, true)
+		}
+		want, err := a.tlsDNSRecords(cmd.Context(), c, zone)
 		if err != nil {
 			return err
 		}
@@ -67,11 +79,64 @@ func newTLSDNSCmd(a *app) *cobra.Command {
 				return fmt.Errorf("publish TLS DNS: %s", res.Stderr)
 			}
 		}
+		plan.Changes = append(hostPlan.Changes, plan.Changes...)
 		return a.reportDNSPlan(plan, false)
 	}}
 	cmd.Flags().StringVar(&zone, "zone", "lan", "primary DNS zone to update")
 	cmd.Flags().BoolVar(&apply, "apply", false, "publish changes; otherwise read and preview")
+	cmd.Flags().BoolVar(&httpOnly, "http-only", false, "publish only the HTTP-01 names' own zones (for a server whose zone is a replica)")
 	return cmd
+}
+
+// tlsHostZones publishes each tls.httpChallenge name as a zone of its own on
+// the DNS host, so the CA can resolve the client it validates. Only those
+// names are touched.
+func (a *app) tlsHostZones(cmd *cobra.Command, d *sshx.Dialer, h inventory.Host, c tlsmgr.Config, apply bool) (dnssync.Plan, error) {
+	plan := dnssync.Plan{Zone: "(per-name zones)"}
+	if c.HTTPChallenge == nil {
+		return plan, nil
+	}
+	var want []dnssync.Record
+	for _, n := range c.HTTPChallenge.Names {
+		want = append(want, dnssync.Record{Name: n.Name, Address: n.Address})
+	}
+	script, err := dnssync.BuildHostZoneReadScript(want)
+	if err != nil {
+		return plan, err
+	}
+	res, err := runPrivilegedOn(cmd.Context(), d, targetFor(h), script)
+	if err != nil {
+		return plan, err
+	}
+	if !res.OK() {
+		return plan, fmt.Errorf("read host zones: %s", res.Stderr)
+	}
+	have, err := dnssync.ParseHostZones(res.Stdout)
+	if err != nil {
+		return plan, err
+	}
+	var changed []dnssync.Record
+	for _, ch := range dnssync.Diff(plan.Zone, want, have).Changes {
+		if ch.Action == dnssync.Create || ch.Action == dnssync.Update {
+			changed = append(changed, dnssync.Record{Name: ch.Name, Address: ch.Address})
+		}
+		if ch.Action != dnssync.Extra {
+			plan.Changes = append(plan.Changes, ch)
+		}
+	}
+	if apply && len(changed) > 0 {
+		if script, err = dnssync.BuildHostZoneScript(changed); err != nil {
+			return plan, err
+		}
+		res, err = runPrivilegedOn(cmd.Context(), d, targetFor(h), script)
+		if err != nil {
+			return plan, err
+		}
+		if !res.OK() || !strings.Contains(res.Stdout, dnssync.MarkerDone) || strings.Count(res.Stdout, " ok") < len(changed) {
+			return plan, fmt.Errorf("publish host zones: %s%s", res.Stdout, res.Stderr)
+		}
+	}
+	return plan, nil
 }
 
 func (a *app) tlsDNSRecords(ctx context.Context, c tlsmgr.Config, zone string) ([]dnssync.Record, error) {

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const CaddyVersion = "2.11.9"
@@ -25,6 +26,98 @@ type Config struct {
 	Resolvers     []string  `yaml:"resolvers,omitempty" json:"resolvers,omitempty"`
 	ExternalNames []string  `yaml:"externalNames,omitempty" json:"externalNames,omitempty"`
 	Services      []Service `yaml:"services" json:"services"`
+	// IntermediateLifetime overrides Caddy's seven-day intermediate, in whole
+	// hours. HTTP-01 certificates must fit well inside it.
+	IntermediateLifetime string `yaml:"intermediateLifetime,omitempty" json:"intermediateLifetime,omitempty"`
+	// HTTPChallenge is an opt-in second ACME endpoint for clients that cannot
+	// answer TLS-ALPN-01, such as cert-manager. It issues only for its own
+	// listed names; device names keep TLS-ALPN-01 on the main endpoint.
+	HTTPChallenge *HTTPChallenge `yaml:"httpChallenge,omitempty" json:"httpChallenge,omitempty"`
+}
+
+type HTTPChallenge struct {
+	Port     int                 `yaml:"port" json:"port"`
+	Lifetime string              `yaml:"lifetime" json:"lifetime"`
+	Names    []HTTPChallengeName `yaml:"names" json:"names"`
+}
+
+// HTTPChallengeName is a name the CA validates over HTTP-01 at Address, which
+// tls dns publishes so the authority reaches the client that requested it.
+type HTTPChallengeName struct {
+	Name    string `yaml:"name" json:"name"`
+	Address string `yaml:"address" json:"address"`
+}
+
+const defaultIntermediateLifetime = 168 * time.Hour
+
+var wholeHours = regexp.MustCompile(`^[1-9][0-9]{0,5}h$`)
+
+func parseHours(s string) (time.Duration, bool) {
+	if !wholeHours.MatchString(s) {
+		return 0, false
+	}
+	d, err := time.ParseDuration(s)
+	return d, err == nil
+}
+
+// HTTPChallengeDirectoryURL is the HTTP-01 ACME directory, or "" when disabled.
+func (c Config) HTTPChallengeDirectoryURL() string {
+	c = c.Defaults()
+	if c.HTTPChallenge == nil {
+		return ""
+	}
+	return "https://" + net.JoinHostPort(c.AuthorityDNS, strconv.Itoa(c.HTTPChallenge.Port)) + "/acme/hlab/directory"
+}
+
+func (c Config) validateHTTPChallenge(names map[string]string) error {
+	intermediate := defaultIntermediateLifetime
+	if c.IntermediateLifetime != "" {
+		d, ok := parseHours(c.IntermediateLifetime)
+		if !ok || d < 24*time.Hour {
+			return fmt.Errorf("tls.intermediateLifetime must be whole hours, at least 24h")
+		}
+		intermediate = d
+	}
+	h := c.HTTPChallenge
+	if h == nil {
+		return nil
+	}
+	if h.Port < 1024 || h.Port > 65535 || h.Port == c.AuthorityPort {
+		return fmt.Errorf("tls.httpChallenge.port must be between 1024 and 65535 and differ from the CA port")
+	}
+	lifetime, ok := parseHours(h.Lifetime)
+	if !ok || lifetime < time.Hour {
+		return fmt.Errorf("tls.httpChallenge.lifetime must be whole hours, at least 1h")
+	}
+	// Caddy renews its intermediate only in the last 20% of its life, and an
+	// ACME client renews at two thirds of a certificate's life. A certificate
+	// issued just before the intermediate rolls must be renewed before that
+	// intermediate expires, or its served chain lapses: 2/3 lifetime < 1/5
+	// intermediate.
+	if lifetime*10 > intermediate*3 {
+		return fmt.Errorf("tls.httpChallenge.lifetime must be at most 30%% of the intermediate lifetime (%s)", intermediate)
+	}
+	if len(h.Names) == 0 {
+		return fmt.Errorf("tls.httpChallenge.names needs at least one name")
+	}
+	external := map[string]bool{}
+	for _, n := range c.ExternalNames {
+		external[n] = true
+	}
+	seen := map[string]bool{}
+	for _, n := range h.Names {
+		if !validDNS(n.Name) {
+			return fmt.Errorf("invalid HTTP-01 name %q", n.Name)
+		}
+		if seen[n.Name] || names[n.Name] != "" || external[n.Name] {
+			return fmt.Errorf("HTTP-01 name %s is duplicated or already issued over TLS-ALPN-01", n.Name)
+		}
+		seen[n.Name] = true
+		if ip := net.ParseIP(n.Address); ip == nil || ip.To4() == nil {
+			return fmt.Errorf("HTTP-01 name %s needs an IPv4 address", n.Name)
+		}
+	}
+	return nil
 }
 
 type Service struct {
@@ -149,7 +242,7 @@ func (c Config) Validate() error {
 			return fmt.Errorf("%s: proxy would loop back to its own listener", s.Name)
 		}
 	}
-	return nil
+	return c.validateHTTPChallenge(names)
 }
 
 func (c Config) DirectoryURL() string {
@@ -185,6 +278,9 @@ func (c Config) Render(target string) (string, error) {
 	authority := target == "host:"+c.Authority
 	if authority {
 		fmt.Fprintf(&b, "\tpki {\n\t\tca hlab {\n\t\t\tname %q\n", c.Name)
+		if c.IntermediateLifetime != "" {
+			fmt.Fprintf(&b, "\t\t\tintermediate_lifetime %s\n", c.IntermediateLifetime)
+		}
 		b.WriteString("\t\t}\n\t}\n")
 	} else {
 		fmt.Fprintf(&b, "\tacme_ca %s\n\tacme_ca_root /etc/hlab/tls/root.crt\n", c.DirectoryURL())
@@ -206,6 +302,20 @@ func (c Config) Render(target string) (string, error) {
 			names = []string{c.AuthorityDNS}
 		}
 		fmt.Fprintf(&b, "\t\tallow {\n\t\t\tdomains %s\n\t\t}\n\t}\n\trespond /healthz \"hlab CA\"\n}\n\n", strings.Join(names, " "))
+		if h := c.HTTPChallenge; h != nil {
+			var hn []string
+			for _, n := range h.Names {
+				hn = append(hn, n.Name)
+			}
+			sort.Strings(hn)
+			// Validation looks names up through the declared resolvers, which
+			// hold the per-name zones tls dns publishes.
+			resolvers := ""
+			if len(c.Resolvers) > 0 {
+				resolvers = "\t\tresolvers " + strings.Join(c.Resolvers, " ") + "\n"
+			}
+			fmt.Fprintf(&b, "https://%s:%d {\n\ttls {\n\t\tissuer internal {\n\t\t\tca hlab\n\t\t}\n\t}\n\tacme_server {\n\t\tca hlab\n\t\tchallenges http-01\n\t\tlifetime %s\n%s\t\tallow {\n\t\t\tdomains %s\n\t\t}\n\t}\n\trespond /healthz \"hlab CA\"\n}\n\n", c.AuthorityDNS, h.Port, h.Lifetime, resolvers, strings.Join(hn, " "))
+		}
 	}
 	for _, s := range c.Services {
 		if s.Target != target {
